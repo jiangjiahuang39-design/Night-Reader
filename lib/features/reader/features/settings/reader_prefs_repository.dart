@@ -420,6 +420,10 @@ abstract final class ReaderSettings {
     parse: ReaderPageTurnSpeed.parse,
     encode: (value) => value.name,
   );
+  static final verticalSwipeToExit = _bool(
+    PreferKey.readerVerticalSwipeToExit,
+    true,
+  );
 
   /// 頁首頁尾的時間用 24 小時制；全書進度顯示到小數第幾位。
   static final use24HourClock = _bool(PreferKey.readerUse24HourClock, true);
@@ -506,6 +510,7 @@ abstract final class ReaderSettings {
     pageTurnSpeed,
     horizontalPageTurn,
     horizontalPageTurnStyle,
+    verticalSwipeToExit,
     use24HourClock,
     progressFractionDigits,
     maxDim,
@@ -581,6 +586,7 @@ class ReaderPrefsSnapshot {
   bool get horizontalPageTurn => valueOf(ReaderSettings.horizontalPageTurn);
   ReaderHorizontalPageTurnStyle get horizontalPageTurnStyle =>
       valueOf(ReaderSettings.horizontalPageTurnStyle);
+  bool get verticalSwipeToExit => valueOf(ReaderSettings.verticalSwipeToExit);
   bool get use24HourClock => valueOf(ReaderSettings.use24HourClock);
   int get progressFractionDigits =>
       valueOf(ReaderSettings.progressFractionDigits);
