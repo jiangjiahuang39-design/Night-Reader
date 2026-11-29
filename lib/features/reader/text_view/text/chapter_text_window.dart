@@ -3,7 +3,9 @@ import 'dart:collection';
 
 import 'package:night_reader/features/reader/chapter/reader_chapter_repository.dart';
 import 'package:night_reader/features/reader/chapter/reader_content.dart';
+import 'package:night_reader/core/di/injection.dart';
 import 'package:night_reader/core/diagnostics/app_log_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:night_reader/features/reader/text_view/core/text_view_types.dart';
 
 typedef ReaderContentLoader = Future<ReaderContent> Function(int index);
@@ -23,6 +25,9 @@ final class ChapterTextWindow {
   /// Minimum prefetch radius. The screen may widen the resident range from
   /// admitted viewport and lead geometry.
   final int windowRadius;
+
+  int get effectiveRadius =>
+      getIt.isRegistered<SharedPreferences>() ? 0 : windowRadius;
   final StreamController<ChapterEvent> _events =
       StreamController<ChapterEvent>.broadcast();
   final LinkedHashMap<int, ChapterText> _window =
