@@ -1566,6 +1566,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
 
   static const double _verticalExitThreshold = 88.0;
   bool _verticalExitTracking = false;
+  bool _verticalExitVisible = false;
   double _verticalExitDragDy = 0.0;
   bool _verticalExitReady = false;
 
@@ -1585,6 +1586,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
       return;
     }
     _verticalExitTracking = true;
+    _verticalExitVisible = true;
     _verticalExitDragDy = 0.0;
     _verticalExitReady = false;
   }
@@ -1610,30 +1612,36 @@ class _ReaderTextViewState extends State<ReaderTextView>
         _verticalExitReady || (velocityY < -750 && -_verticalExitDragDy > 36);
     _verticalExitTracking = false;
     _verticalExitDragDy = 0.0;
-    _verticalExitReady = false;
-    setState(() {});
     if (shouldExit) {
+      _verticalExitVisible = false;
+      _verticalExitReady = false;
+      setState(() {});
       widget.onVerticalExit?.call();
+      return;
     }
+    setState(() {});
   }
 
   void _onVerticalDragCancel() {
     if (!_verticalExitTracking) return;
     _verticalExitTracking = false;
     _verticalExitDragDy = 0.0;
-    _verticalExitReady = false;
     setState(() {});
   }
 
   Widget _buildVerticalExitPill() {
-    final upward = (-_verticalExitDragDy).clamp(0.0, 180.0);
-    if (!_verticalExitTracking || upward <= 8.0) {
+    if (!_verticalExitVisible) {
       return const SizedBox.shrink();
     }
-    final progress =
-        ((upward - 8.0) / (_verticalExitThreshold - 8.0)).clamp(0.0, 1.0);
+    final upward = (-_verticalExitDragDy).clamp(0.0, 180.0);
+    final progress = _verticalExitTracking
+        ? ((upward - 8.0) / (_verticalExitThreshold - 8.0)).clamp(0.0, 1.0)
+        : 0.0;
+    if (_verticalExitTracking && upward <= 8.0) {
+      return const SizedBox.shrink();
+    }
     final topInset = MediaQuery.paddingOf(context).top;
-    final topOffset = topInset + 14.0;
+    final topOffset = topInset + 104.0;
     final ready = _verticalExitReady;
 
     return Positioned(
@@ -1642,8 +1650,18 @@ class _ReaderTextViewState extends State<ReaderTextView>
       right: 0,
       child: IgnorePointer(
         child: Center(
-          child: Opacity(
+          child: AnimatedOpacity(
             opacity: progress,
+            duration: Duration(milliseconds: _verticalExitTracking ? 60 : 280),
+            curve: Curves.easeOut,
+            onEnd: () {
+              if (!_verticalExitTracking && _verticalExitVisible && mounted) {
+                setState(() {
+                  _verticalExitVisible = false;
+                  _verticalExitReady = false;
+                });
+              }
+            },
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 210),
               child: DecoratedBox(
