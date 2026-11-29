@@ -1348,6 +1348,39 @@ class _ReaderTextViewState extends State<ReaderTextView>
     return prev.clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
   }
 
+  bool _horizontalAnimating = false;
+  bool _horizontalInterrupted = false;
+  bool _horizontalPendingCommit = false;
+  double? _horizontalPendingOriginTop;
+
+  void _finishHorizontalAnimationNow() {
+    if (!_horizontalAnimating && !(_pageTurnAnim?.isAnimating ?? false)) {
+      return;
+    }
+    _horizontalInterrupted = true;
+    _horizontalAnimating = false;
+    _pageTurnAnim?.stop();
+    final originTop = _horizontalPendingOriginTop;
+    if (_horizontalPendingCommit && originTop != null) {
+      if (_dragDirection == -1 &&
+          (_pageHistory.isEmpty || (_pageHistory.last - originTop).abs() > 0.5)) {
+        _pageHistory.add(originTop);
+      } else if (_dragDirection == 1 && _pageHistory.isNotEmpty) {
+        _pageHistory.removeLast();
+      }
+      unawaited(_handleScrollSettled());
+    } else if (!_horizontalPendingCommit && originTop != null) {
+      _scrollController?.position.jumpTo(originTop);
+    }
+    _horizontalPendingCommit = false;
+    _horizontalPendingOriginTop = null;
+    _dragSnapshot?.dispose();
+    _dragSnapshot = null;
+    _dragOriginTop = null;
+    _dragOffset = 0.0;
+    _dragDirection = 0;
+  }
+
   Future<bool> _turnHorizontalPage({
     required bool forward,
     bool Function()? isWanted,
@@ -1355,7 +1388,9 @@ class _ReaderTextViewState extends State<ReaderTextView>
     if (!mounted || (isWanted != null && !isWanted())) return false;
     final controller = _scrollController;
     if (controller == null || !controller.hasClients) return false;
-    if ((_pageTurnAnim?.isAnimating ?? false) || _dragSnapshot != null) {
+    if (_horizontalAnimating || (_pageTurnAnim?.isAnimating ?? false)) {
+      _finishHorizontalAnimationNow();
+    } else if (_dragSnapshot != null) {
       return false;
     }
     final pos = controller.position;
@@ -1400,6 +1435,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
   }) async {
     final anim = _pageTurnAnim ??= AnimationController(vsync: this);
     anim.duration = widget.pageTurnDuration;
+    _horizontalAnimating = true;
+    _horizontalInterrupted = false;
+    _horizontalPendingCommit = commit;
+    _horizontalPendingOriginTop = originTop;
     final startOffset = _dragOffset;
     _pageTurnCurve = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
     void listener() {
@@ -1416,7 +1455,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
     } finally {
       anim.removeListener(listener);
     }
-    if (!mounted) return;
+    if (!mounted || _horizontalInterrupted) return;
+    _horizontalAnimating = false;
+    _horizontalPendingCommit = false;
+    _horizontalPendingOriginTop = null;
     if (commit) {
       if (_dragDirection == -1 &&
           (_pageHistory.isEmpty || (_pageHistory.last - originTop).abs() > 0.5)) {
@@ -1438,7 +1480,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
 
   void _onHorizontalDragStart(DragStartDetails details) {
     if (!widget.horizontalPageTurn) return;
-    if ((_pageTurnAnim?.isAnimating ?? false) || _veilHoldsText) return;
+    if (_veilHoldsText) return;
+    if (_horizontalAnimating || (_pageTurnAnim?.isAnimating ?? false)) {
+      _finishHorizontalAnimationNow();
+    }
     final controller = _scrollController;
     if (controller == null || !controller.hasClients) return;
     _dragOriginTop = controller.position.pixels;
@@ -1820,13 +1865,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
           return Stack(
             fit: StackFit.expand,
             children: [
+              opaqueTarget,
               Transform.translate(
-                offset: Offset(-0.22 * width * t, 0),
-                child: snapshotWidget,
-              ),
-              Transform.translate(
-                offset: Offset(width + _dragOffset, 0),
-                child: withEdgeShadow(opaqueTarget, leftEdge: true),
+                offset: Offset(_dragOffset, 0),
+                child: withEdgeShadow(snapshotWidget, leftEdge: false),
               ),
             ],
           );
@@ -1834,13 +1876,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
         return Stack(
           fit: StackFit.expand,
           children: [
+            snapshotWidget,
             Transform.translate(
-              offset: Offset(-0.22 * width * (1 - t), 0),
-              child: opaqueTarget,
-            ),
-            Transform.translate(
-              offset: Offset(_dragOffset, 0),
-              child: withEdgeShadow(snapshotWidget, leftEdge: true),
+              offset: Offset(-width + _dragOffset, 0),
+              child: withEdgeShadow(opaqueTarget, leftEdge: false),
             ),
           ],
         );
