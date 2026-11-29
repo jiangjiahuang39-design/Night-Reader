@@ -485,7 +485,7 @@ class ReaderSettingsGroups {
   // ---------- 翻頁 ----------
 
   /// 點擊、音量鍵與選單翻頁：上一屏留幾行在畫面上、捲過一屏的快慢。
-  GroupedSection pageTurn() => GroupedSection(
+  GroupedSection pageTurn({bool showVerticalSwipeToExit = true}) => GroupedSection(
     margin: margin,
     children: [
       _StepperRow(
@@ -519,15 +519,16 @@ class ReaderSettingsGroups {
           ),
         ),
       ),
-      _Watch<bool>(
-        listenable: settings,
-        select: () => settings.verticalSwipeToExit,
-        builder: (context, enabled) => GroupedSwitchRow(
-          title: '上滑退出閱讀',
-          value: enabled,
-          onChanged: settings.setVerticalSwipeToExit,
+      if (showVerticalSwipeToExit)
+        _Watch<bool>(
+          listenable: settings,
+          select: () => settings.verticalSwipeToExit,
+          builder: (context, enabled) => GroupedSwitchRow(
+            title: '上滑退出閱讀',
+            value: enabled,
+            onChanged: settings.setVerticalSwipeToExit,
+          ),
         ),
-      ),
     ],
   );
 
