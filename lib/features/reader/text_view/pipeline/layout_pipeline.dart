@@ -225,8 +225,8 @@ final class LayoutPipeline {
   /// 章的需求範圍。
   void demandAround(int chapter) {
     _setDemandRange(
-      math.max(0, chapter - _chapters.windowRadius),
-      math.min(_chapterCount() - 1, chapter + _chapters.windowRadius),
+      math.max(0, chapter - _chapters.effectiveRadius),
+      math.min(_chapterCount() - 1, chapter + _chapters.effectiveRadius),
     );
   }
 
@@ -240,10 +240,10 @@ final class LayoutPipeline {
     final keys = _documentIndex
         .keysInRange(top, bottom)
         .toList(growable: false);
-    var first = math.max(0, windowCenter - _chapters.windowRadius);
+    var first = math.max(0, windowCenter - _chapters.effectiveRadius);
     var last = math.min(
       _chapterCount() - 1,
-      windowCenter + _chapters.windowRadius,
+      windowCenter + _chapters.effectiveRadius,
     );
     if (keys.isNotEmpty) {
       first = math.min(first, keys.first.chapterIndex);
