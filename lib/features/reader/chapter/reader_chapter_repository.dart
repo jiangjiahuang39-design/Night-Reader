@@ -285,6 +285,7 @@ class ReaderChapterRepository {
   Future<ReaderContent> loadContent(
     int chapterIndex, {
     CancelToken? cancelToken,
+    bool allowPartial = false,
   }) async {
     await ensureChapters();
     final safeIndex = _normalizeChapterIndex(chapterIndex);
@@ -298,6 +299,65 @@ class ReaderChapterRepository {
       return cancelToken == null
           ? inFlight
           : untilCancelled(inFlight, cancelToken);
+    }
+    if (allowPartial && cancelToken == null && !book.isLocal) {
+      final firstResult = Completer<ReaderContent>();
+      late final Future<ReaderContent> fullTask;
+      fullTask = _loadContentUncached(
+        safeIndex,
+        _contentCacheGeneration,
+        onFirstPage: (firstRaw) async {
+          if (firstResult.isCompleted || _disposed) return;
+          final chapter = chapterAt(safeIndex);
+          if (chapter == null) return;
+          try {
+            final enabledRules = await _ensureEnabledReplaceRules();
+            final partial = await _contentTransformer.process(
+              chapterIndex: safeIndex,
+              book: book,
+              chapter: chapter,
+              rawContent: firstRaw,
+              enabledRules: enabledRules,
+              chineseConvertType: currentChineseConvert(),
+              illustrationsDir: currentShowIllustrations()
+                  ? await BookIllustrationStorage.dirFor(book)
+                  : null,
+              onRuleTimedOut: disableTimedOutRule,
+            );
+            if (!firstResult.isCompleted && !_disposed) {
+              _partialChapters.add(safeIndex);
+              _writeToContentCache(safeIndex, partial, raw: firstRaw);
+              firstResult.complete(partial);
+            }
+          } catch (_) {}
+        },
+      );
+      _contentInFlight[safeIndex] = fullTask;
+      unawaited(
+        fullTask.then(
+          (fullContent) {
+            if (identical(_contentInFlight[safeIndex], fullTask)) {
+              _contentInFlight.remove(safeIndex);
+            }
+            final wasPartial = _partialChapters.remove(safeIndex);
+            if (!firstResult.isCompleted) {
+              firstResult.complete(fullContent);
+            } else if (wasPartial && !_disposed) {
+              onChapterCompleted?.call(safeIndex, fullContent);
+            }
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (identical(_contentInFlight[safeIndex], fullTask)) {
+              _contentInFlight.remove(safeIndex);
+            }
+            _partialChapters.remove(safeIndex);
+            if (!firstResult.isCompleted) {
+              firstResult.completeError(error, stackTrace);
+            }
+          },
+        ),
+      );
+      return firstResult.future;
     }
     late final Future<ReaderContent> task;
     task = _loadContentUncached(
@@ -444,6 +504,7 @@ class ReaderChapterRepository {
     int chapterIndex,
     int cacheGeneration, {
     CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     final chapter = chapterAt(chapterIndex);
     if (chapter == null) {
@@ -468,6 +529,7 @@ class ReaderChapterRepository {
       chapter,
       cacheGeneration,
       cancelToken: cancelToken,
+      onFirstPage: onFirstPage,
     );
     if (loaded != null) {
       if (cacheGeneration == _contentCacheGeneration) {
@@ -601,6 +663,7 @@ class ReaderChapterRepository {
     BookChapter chapter,
     int cacheGeneration, {
     CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     final localExtension = localBookExtensionFromPath(book.bookUrl);
     if (book.isLocal &&
@@ -618,6 +681,7 @@ class ReaderChapterRepository {
       chapter: chapter,
       saveChapterMetadata: !book.isLocal,
       cancelToken: cancelToken,
+      onFirstPage: onFirstPage,
     );
     if (prepared.isFailed) {
       throw ReaderContentUnavailableException(
