@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:night_reader/core/background_work/reading_fetches.dart';
 import 'package:night_reader/core/database/dao/book_source_dao.dart';
 import 'package:night_reader/core/models/book/book.dart';
@@ -17,13 +18,25 @@ typedef ChapterContentMaterializer =
       required int maxAttempts,
     });
 
+typedef CancellableChapterContentMaterializer =
+    Future<ChapterContentPreparationResult> Function({
+      required int chapterIndex,
+      required BookChapter chapter,
+      BookSource? sourceOverride,
+      required bool forceRefresh,
+      required bool saveChapterMetadata,
+      required int maxAttempts,
+      CancelToken? cancelToken,
+    });
+
 class ReaderChapterContentStorage {
   ReaderChapterContentStorage({
     required this.book,
     required this.contentStore,
     required this._materialize,
     this._resetMaterializer,
-  });
+    CancellableChapterContentMaterializer? materializeWithCancel,
+  }) : _materializeWithCancel = materializeWithCancel;
 
   factory ReaderChapterContentStorage.withMaterializer({
     required Book book,
@@ -64,6 +77,24 @@ class ReaderChapterContentStorage {
             saveChapterMetadata: saveChapterMetadata,
             maxAttempts: maxAttempts,
           ),
+      materializeWithCancel:
+          ({
+            required chapterIndex,
+            required chapter,
+            sourceOverride,
+            required forceRefresh,
+            required saveChapterMetadata,
+            required maxAttempts,
+            cancelToken,
+          }) => pipeline.prepare(
+            chapterIndex: chapterIndex,
+            chapter: chapter,
+            sourceOverride: sourceOverride,
+            forceRefresh: forceRefresh,
+            saveChapterMetadata: saveChapterMetadata,
+            maxAttempts: maxAttempts,
+            cancelToken: cancelToken,
+          ),
       resetMaterializer: pipeline.reset,
     );
   }
@@ -71,6 +102,7 @@ class ReaderChapterContentStorage {
   final Book book;
   final ReaderChapterContentStore contentStore;
   final ChapterContentMaterializer _materialize;
+  final CancellableChapterContentMaterializer? _materializeWithCancel;
   final void Function()? _resetMaterializer;
 
   static final Map<String, Future<ChapterContentPreparationResult>> _inFlight =
@@ -83,6 +115,7 @@ class ReaderChapterContentStorage {
     bool forceRefresh = false,
     bool saveChapterMetadata = true,
     int maxAttempts = 1,
+    CancelToken? cancelToken,
   }) async {
     if (!forceRefresh) {
       final stored = await _readStored(chapter);
@@ -98,7 +131,7 @@ class ReaderChapterContentStorage {
       saveChapterMetadata: saveChapterMetadata,
       maxAttempts: maxAttempts,
     );
-    final existing = _inFlight[key];
+    final existing = cancelToken == null ? _inFlight[key] : null;
     if (existing != null) return existing;
 
     final request = _materializeAndRead(
@@ -108,7 +141,9 @@ class ReaderChapterContentStorage {
       forceRefresh: forceRefresh,
       saveChapterMetadata: saveChapterMetadata,
       maxAttempts: maxAttempts,
+      cancelToken: cancelToken,
     );
+    if (cancelToken != null) return request;
     _inFlight[key] = request;
     return request.whenComplete(() {
       if (identical(_inFlight[key], request)) {
@@ -128,15 +163,27 @@ class ReaderChapterContentStorage {
     required bool forceRefresh,
     required bool saveChapterMetadata,
     required int maxAttempts,
+    CancelToken? cancelToken,
   }) async {
-    Future<ChapterContentPreparationResult> materialize() => _materialize(
-      chapterIndex: chapterIndex,
-      chapter: chapter,
-      sourceOverride: sourceOverride,
-      forceRefresh: forceRefresh,
-      saveChapterMetadata: saveChapterMetadata,
-      maxAttempts: maxAttempts,
-    );
+    Future<ChapterContentPreparationResult> materialize() =>
+        _materializeWithCancel != null
+        ? _materializeWithCancel(
+            chapterIndex: chapterIndex,
+            chapter: chapter,
+            sourceOverride: sourceOverride,
+            forceRefresh: forceRefresh,
+            saveChapterMetadata: saveChapterMetadata,
+            maxAttempts: maxAttempts,
+            cancelToken: cancelToken,
+          )
+        : _materialize(
+            chapterIndex: chapterIndex,
+            chapter: chapter,
+            sourceOverride: sourceOverride,
+            forceRefresh: forceRefresh,
+            saveChapterMetadata: saveChapterMetadata,
+            maxAttempts: maxAttempts,
+          );
     // 存著的正文沒有、要向書源抓：背景搜尋先讓（ADR 0070）。
     final materialized = book.isLocal
         ? await materialize()
