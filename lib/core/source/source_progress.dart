@@ -24,3 +24,9 @@ final class SourceDebugNote {
 
   final String message;
 }
+
+final class FirstContentPageReady {
+  const FirstContentPageReady(this.content);
+
+  final String content;
+}
