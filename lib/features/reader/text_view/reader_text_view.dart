@@ -1633,7 +1633,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
     final progress =
         ((upward - 8.0) / (_verticalExitThreshold - 8.0)).clamp(0.0, 1.0);
     final topInset = MediaQuery.paddingOf(context).top;
-    final topOffset = topInset + 28.0;
+    final topOffset = topInset + 14.0;
     final ready = _verticalExitReady;
 
     return Positioned(
@@ -1644,28 +1644,30 @@ class _ReaderTextViewState extends State<ReaderTextView>
         child: Center(
           child: Opacity(
             opacity: progress,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: Colors.white.withValues(
-                    alpha: ready ? 0.28 : 0.12,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 210),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xD92B313B),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(
+                      alpha: ready ? 0.28 : 0.12,
+                    ),
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
                   ),
-                ],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 12,
-                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1709,6 +1711,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
             ),
           ),
         ),
+      ),
       ),
     );
   }
