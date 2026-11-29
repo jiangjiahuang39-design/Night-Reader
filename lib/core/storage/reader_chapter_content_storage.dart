@@ -27,6 +27,7 @@ typedef CancellableChapterContentMaterializer =
       required bool saveChapterMetadata,
       required int maxAttempts,
       CancelToken? cancelToken,
+      void Function(String firstPage)? onFirstPage,
     });
 
 class ReaderChapterContentStorage {
@@ -86,6 +87,7 @@ class ReaderChapterContentStorage {
             required saveChapterMetadata,
             required maxAttempts,
             cancelToken,
+            onFirstPage,
           }) => pipeline.prepare(
             chapterIndex: chapterIndex,
             chapter: chapter,
@@ -94,6 +96,7 @@ class ReaderChapterContentStorage {
             saveChapterMetadata: saveChapterMetadata,
             maxAttempts: maxAttempts,
             cancelToken: cancelToken,
+            onFirstPage: onFirstPage,
           ),
       resetMaterializer: pipeline.reset,
     );
@@ -116,6 +119,7 @@ class ReaderChapterContentStorage {
     bool saveChapterMetadata = true,
     int maxAttempts = 1,
     CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     if (!forceRefresh) {
       final stored = await _readStored(chapter);
@@ -142,6 +146,7 @@ class ReaderChapterContentStorage {
       saveChapterMetadata: saveChapterMetadata,
       maxAttempts: maxAttempts,
       cancelToken: cancelToken,
+      onFirstPage: onFirstPage,
     );
     if (cancelToken != null) return request;
     _inFlight[key] = request;
@@ -164,6 +169,7 @@ class ReaderChapterContentStorage {
     required bool saveChapterMetadata,
     required int maxAttempts,
     CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     Future<ChapterContentPreparationResult> materialize() =>
         _materializeWithCancel != null
@@ -175,6 +181,7 @@ class ReaderChapterContentStorage {
             saveChapterMetadata: saveChapterMetadata,
             maxAttempts: maxAttempts,
             cancelToken: cancelToken,
+            onFirstPage: onFirstPage,
           )
         : _materialize(
             chapterIndex: chapterIndex,
