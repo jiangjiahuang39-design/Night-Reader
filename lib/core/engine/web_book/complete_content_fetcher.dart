@@ -13,6 +13,7 @@ import 'package:night_reader/core/models/book/book.dart';
 import 'package:night_reader/core/models/source/book_source.dart';
 import 'package:night_reader/core/models/book/book_chapter.dart';
 import 'package:night_reader/core/source/source_interaction.dart';
+import 'package:night_reader/core/source/source_progress.dart';
 
 /// 正文完整性優先的抓取器。
 ///
@@ -93,6 +94,23 @@ final class CompleteContentFetcher {
         for (final nextUrl in page.nextUrls) {
           if (queuedUrls.add(nextUrl)) pendingUrls.add(nextUrl);
         }
+      }
+      if (fetchedPages == 1 &&
+          pendingUrls.isNotEmpty &&
+          contentParts.isNotEmpty) {
+        try {
+          final firstContent = await ContentParser.finalizeContent(
+            source: source,
+            book: book,
+            chapter: chapter,
+            contentStr: contentParts.first,
+            baseUrl: chapter.url,
+            redirectUrl: firstRedirectUrl,
+          );
+          if (firstContent.trim().isNotEmpty) {
+            reportSourceProgress(FirstContentPageReady(firstContent));
+          }
+        } catch (_) {}
       }
     }
 
