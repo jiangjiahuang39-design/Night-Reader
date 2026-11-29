@@ -71,6 +71,19 @@ class ReaderRuntime extends ChangeNotifier {
          ),
        ) {
     viewportBridge = ReaderViewportBridge(this);
+    repository.onChapterCompleted = _handlePartialChapterCompleted;
+  }
+
+  void _handlePartialChapterCompleted(int chapterIndex, ReaderContent fullContent) {
+    if (disposed) return;
+    if (chapterIndex == state.visibleLocation.chapterIndex &&
+        stateMachine.currentOperation == null) {
+      unawaited(reloadContentPreservingLocation());
+    }
+    if (chapterIndex == state.visibleLocation.chapterIndex) {
+      _lastPreloadAnchor = null;
+      _schedulePreload(chapterIndex);
+    }
   }
 
   final ReaderChapterRepository repository;
@@ -583,6 +596,10 @@ class ReaderRuntime extends ChangeNotifier {
 
   void _schedulePreload(int chapterIndex) {
     if (disposed || book.isLocal || repository.chapterCount <= 0) return;
+    if (repository.isPartial(chapterIndex) ||
+        repository.isChapterLoading(chapterIndex)) {
+      return;
+    }
     if (!getIt.isRegistered<SharedPreferences>()) return;
     final count = getIt<SharedPreferences>().getInt(PreferKey.preDownloadNum) ?? 3;
     if (count == 0) return;
@@ -658,10 +675,16 @@ class ReaderRuntime extends ChangeNotifier {
     return _loadContentAt(chapterIndex);
   }
 
-  Future<ReaderContent> _loadContentAt(int chapterIndex) async {
+  Future<ReaderContent> _loadContentAt(
+    int chapterIndex, {
+    bool allowPartial = false,
+  }) async {
     ReaderContent? content;
     try {
-      content = await repository.loadContent(chapterIndex);
+      content = await repository.loadContent(
+        chapterIndex,
+        allowPartial: allowPartial,
+      );
       return content;
     } finally {
       // Repository generations fence its async/cache work. Runtime publishes
@@ -780,7 +803,7 @@ class ReaderRuntime extends ChangeNotifier {
         .toInt();
 
     while (isCurrentOperationToken(token)) {
-      final content = await _loadContentAt(chapterIndex);
+      final content = await _loadContentAt(chapterIndex, allowPartial: true);
       if (!isCurrentOperationToken(token)) return false;
 
       final previousLayoutGeneration = state.layoutGeneration;
