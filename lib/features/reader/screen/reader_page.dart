@@ -395,6 +395,9 @@ class _ReaderPageState extends State<ReaderPage>
                 breath: _skeletonBreath,
                 child: ReaderPageShell(
                   book: widget.book,
+                  horizontalPageTurn: context
+                      .watch<ThemeSettingsProvider>()
+                      .horizontalPageTurn,
                   content: _buildContent(context),
                   chapterPanelController: _chapterPanel,
                   chapterPanel: ReaderChaptersDrawer(
