@@ -9,6 +9,25 @@ import '../tables/app_tables.dart';
 
 part 'reader_chapter_content_dao.g.dart';
 
+
+class CachedBookSummary {
+  const CachedBookSummary({
+    required this.origin,
+    required this.bookUrl,
+    required this.bookName,
+    required this.cachedCount,
+    required this.totalCount,
+    required this.lastUpdatedAt,
+  });
+
+  final String origin;
+  final String bookUrl;
+  final String bookName;
+  final int cachedCount;
+  final int totalCount;
+  final int lastUpdatedAt;
+}
+
 @DriftAccessor(tables: [ReaderChapterContents])
 class ReaderChapterContentDao extends DatabaseAccessor<AppDatabase>
     with _$ReaderChapterContentDaoMixin {
@@ -315,6 +334,61 @@ class ReaderChapterContentDao extends DatabaseAccessor<AppDatabase>
       readerChapterContents,
     )..where((t) => t.origin.equals(origin) & t.bookUrl.equals(bookUrl))).go();
   }
+
+  Stream<List<CachedBookSummary>> watchCachedBookSummaries() {
+    return customSelect(
+      '''
+      SELECT
+        rc.origin AS origin,
+        rc.bookUrl AS bookUrl,
+        COUNT(*) AS cachedCount,
+        MAX(rc.updatedAt) AS lastUpdatedAt,
+        COALESCE(NULLIF(b.name, ''), rc.bookUrl) AS bookName,
+        COALESCE(
+          NULLIF(b.totalChapterNum, 0),
+          (SELECT COUNT(*) FROM chapters c WHERE c.bookUrl = rc.bookUrl AND c.isVolume = 0),
+          0
+        ) AS totalCount
+      FROM reader_chapter_contents rc
+      LEFT JOIN books b
+        ON b.origin = rc.origin AND b.bookUrl = rc.bookUrl
+      WHERE rc.status = ?
+        AND rc.content IS NOT NULL
+        AND rc.content != ''
+        AND rc.origin != 'loc_book'
+      GROUP BY rc.origin, rc.bookUrl
+      ORDER BY lastUpdatedAt DESC
+      ''',
+      variables: [
+        Variable.withInt(ReaderChapterContentStatus.ready.code),
+      ],
+      readsFrom: {
+        readerChapterContents,
+        attachedDatabase.books,
+        attachedDatabase.chapters,
+      },
+    ).watch().map(
+      (rows) => rows
+          .map(
+            (row) => CachedBookSummary(
+              origin: row.read<String>('origin'),
+              bookUrl: row.read<String>('bookUrl'),
+              bookName: row.read<String>('bookName'),
+              cachedCount: row.read<int>('cachedCount'),
+              totalCount: row.read<int>('totalCount'),
+              lastUpdatedAt: row.read<int>('lastUpdatedAt'),
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Future<void> deleteByBookUrl(String bookUrl) {
+    return (delete(
+      readerChapterContents,
+    )..where((t) => t.bookUrl.equals(bookUrl))).go();
+  }
+
 
   /// 刪掉不屬於書架上任何一本書的正文：書已經不在資料庫裡，或還在但不在
   /// 書架上、或書換了書源（鍵含書源網址，舊書源的正文再也讀不到）。
