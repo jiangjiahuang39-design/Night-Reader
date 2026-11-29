@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:night_reader/shared/widgets/text/ui_text.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:provider/provider.dart';
-import 'package:night_reader/core/database/dao/book_dao.dart';
+import 'package:night_reader/core/database/dao/reader_chapter_content_dao.dart';
 import 'package:night_reader/core/di/injection.dart';
-import 'package:night_reader/core/models/book/book_extensions.dart';
 import 'package:night_reader/core/chinese/chinese_display.dart';
 import 'package:night_reader/core/download/download_service.dart';
 import 'package:night_reader/core/models/download_task.dart';
@@ -82,7 +81,16 @@ class DownloadManagerPage extends StatelessWidget {
           before.hasActive != after.hasActive ||
           before.hasRetryable != after.hasRetryable ||
           before.hasCompleted != after.hasCompleted,
-      builder: (context, queue, _) => _buildPage(context, service, queue),
+      builder: (context, queue, _) => StreamBuilder<List<CachedBookSummary>>(
+        stream: getIt<ReaderChapterContentDao>().watchCachedBookSummaries(),
+        initialData: const <CachedBookSummary>[],
+        builder: (context, snapshot) => _buildPage(
+          context,
+          service,
+          queue,
+          snapshot.data ?? const <CachedBookSummary>[],
+        ),
+      ),
     );
   }
 
@@ -90,13 +98,19 @@ class DownloadManagerPage extends StatelessWidget {
     BuildContext context,
     DownloadService service,
     _QueueShape queue,
+    List<CachedBookSummary> cachedBooks,
   ) {
     final tasks = queue.tasks;
+    final taskUrls = {for (final task in tasks) task.bookUrl};
+    final cachedOnly = cachedBooks
+        .where((book) => !taskUrls.contains(book.bookUrl))
+        .toList();
+    final cachedByUrl = {for (final book in cachedBooks) book.bookUrl: book};
 
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassNavHeader(
-        title: '背景下載佇列',
+        title: '背景緩存佇列',
         actions: [
           // 頁首右邊只有一顆，動作都收進「更多」（docs/design/components.md
           // 「左右各一顆」）；每一項都不能按時整顆停用（ADR 0059）。
@@ -152,18 +166,18 @@ class DownloadManagerPage extends StatelessWidget {
           ),
         ],
       ),
-      body: tasks.isEmpty
+      body: tasks.isEmpty && cachedOnly.isEmpty
           ? Padding(
               padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
               child: const AppStateView(
                 icon: Icons.download_done_rounded,
-                title: '沒有背景下載任務',
+                title: '沒有緩存紀錄',
               ),
             )
           : SwipeActionsGroup(
               child: GroupedListView(
                 children: [
-                  _buildQueueSummary(),
+                  _buildQueueSummary(cachedOnly),
                   GroupedSection(
                     children: [
                       for (var index = 0; index < tasks.length; index++)
@@ -173,7 +187,10 @@ class DownloadManagerPage extends StatelessWidget {
                           tasks[index],
                           index,
                           tasks.length,
+                          cached: cachedByUrl[tasks[index].bookUrl],
                         ),
+                      for (final cached in cachedOnly)
+                        _buildCachedBookTile(context, service, cached),
                     ],
                   ),
                 ],
@@ -215,37 +232,47 @@ class DownloadManagerPage extends StatelessWidget {
     );
   }
 
-  Widget _buildQueueSummary() => _Subscribed<_QueueSummary>(
-    select: _queueSummary,
-    builder: (context, summary) => GroupedSection(
-      // 清單的第一組：包在訂閱裡，清單換不到它的上方間距，這裡照清單第一組
-      // 給 0（[GroupedListView]）。
-      topGap: 0,
-      children: [
-        GroupedContent(
-          child: _SummaryStats([
-            ('等待', summary.waiting),
-            ('下載中', summary.running),
-            ('暫停', summary.paused),
-            ('失敗', summary.failed),
-          ]),
-        ),
-        GroupedRow(
-          title: '最近任務更新',
-          value: _formatTimestamp(summary.latestUpdate),
-          translateValue: false,
-        ),
-      ],
-    ),
-  );
+  Widget _buildQueueSummary(List<CachedBookSummary> cachedOnly) {
+    final cachedLatest = cachedOnly.fold<int>(
+      0,
+      (latest, book) =>
+          book.lastUpdatedAt > latest ? book.lastUpdatedAt : latest,
+    );
+    return _Subscribed<_QueueSummary>(
+      select: _queueSummary,
+      builder: (context, summary) => GroupedSection(
+        // 清單的第一組：包在訂閱裡，清單換不到它的上方間距，這裡照清單第一組
+        // 給 0（[GroupedListView]）。
+        topGap: 0,
+        children: [
+          GroupedContent(
+            child: _SummaryStats([
+              ('等待', summary.waiting),
+              ('緩存中', summary.running),
+              ('暫停', summary.paused),
+              ('失敗', summary.failed),
+            ]),
+          ),
+          GroupedRow(
+            title: '最近任務更新',
+            value: _formatTimestamp(
+              math.max(summary.latestUpdate, cachedLatest),
+            ),
+            translateValue: false,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildTaskTile(
     BuildContext context,
     DownloadService service,
     DownloadTask task,
     int index,
-    int taskCount,
-  ) => _Subscribed<(bool, int, int, int, int, String?, bool)>(
+    int taskCount, {
+    CachedBookSummary? cached,
+  }) => _Subscribed<(bool, int, int, int, int, String?, bool)>(
     // 列的狀態跟著書走，上移、下移時整列一起搬。
     key: ValueKey(task.bookUrl),
     // 任務是可變物件，取值而不是取物件本身，才能辨認哪一列有變。
@@ -259,20 +286,124 @@ class DownloadManagerPage extends StatelessWidget {
       // 按了暫停的那一輪收尾完，鈕才換成重試。
       service.canRetry(task),
     ),
-    builder: (context, _) =>
-        _buildTaskContent(context, service, task, index, taskCount),
+    builder: (context, _) => _buildTaskContent(
+      context,
+      service,
+      task,
+      index,
+      taskCount,
+      cached: cached,
+    ),
   );
+
+  Widget _buildCachedBookTile(
+    BuildContext context,
+    DownloadService service,
+    CachedBookSummary cached,
+  ) {
+    final unit = service.kindOf(cached.bookUrl).unit;
+    final progress = cached.totalCount <= 0
+        ? 0.0
+        : (cached.cachedCount / cached.totalCount).clamp(0.0, 1.0);
+    final status = cached.totalCount > 0
+        ? '已緩存 ${cached.cachedCount}/${cached.totalCount} $unit'
+        : '已緩存 ${cached.cachedCount} $unit';
+
+    return SwipeActions(
+      key: ValueKey('cached:${cached.origin}:${cached.bookUrl}'),
+      trailing: [
+        SwipeAction(
+          label: '刪除',
+          icon: Icons.delete_outline_rounded,
+          color: AppTint.rust.color,
+          destructive: true,
+          onPressed: () => _removeCachedBook(context, cached),
+        ),
+      ],
+      child: _TaskRow(
+        title: cached.bookName,
+        progress: progress,
+        status: status,
+        statusColor: AppChrome.of(context).sectionText,
+        downloading: false,
+        failure: null,
+        control: _TaskControlButton(
+          icon: Icons.play_arrow_rounded,
+          tooltip: '緩存整本',
+          onPressed: () => service.queueShelfDownload(
+            bookUrl: cached.bookUrl,
+            bookName: cached.bookName,
+            totalCount: cached.totalCount,
+          ),
+        ),
+        onMenu: (rowContext) => _showCachedBookMenu(rowContext, service, cached),
+      ),
+    );
+  }
+
+  Future<void> _showCachedBookMenu(
+    BuildContext rowContext,
+    DownloadService service,
+    CachedBookSummary cached,
+  ) async {
+    final value = await showGlassMenu<String>(
+      context: rowContext,
+      anchor: globalRectOf(rowContext),
+      entries: const [
+        GlassMenuItem(
+          value: 'start',
+          label: '緩存整本',
+          icon: Icons.play_arrow_rounded,
+        ),
+        GlassMenuDivider(),
+        GlassMenuItem(
+          value: 'delete',
+          label: '刪除緩存',
+          icon: Icons.delete_outline_rounded,
+          destructive: true,
+        ),
+      ],
+    );
+    if (value == null || !rowContext.mounted) return;
+    switch (value) {
+      case 'start':
+        await service.queueShelfDownload(
+          bookUrl: cached.bookUrl,
+          bookName: cached.bookName,
+          totalCount: cached.totalCount,
+        );
+      case 'delete':
+        await _removeCachedBook(rowContext, cached);
+    }
+  }
+
+  Future<void> _removeCachedBook(
+    BuildContext context,
+    CachedBookSummary cached,
+  ) async {
+    await getIt<ReaderChapterContentDao>().deleteByBook(
+      cached.origin,
+      cached.bookUrl,
+    );
+  }
 
   Widget _buildTaskContent(
     BuildContext context,
     DownloadService service,
     DownloadTask task,
     int index,
-    int taskCount,
-  ) {
+    int taskCount, {
+    CachedBookSummary? cached,
+  }) {
+    final displayCount = cached == null
+        ? task.successCount
+        : math.max(task.successCount, cached.cachedCount);
+    final clampedCount = task.totalCount > 0 && displayCount > task.totalCount
+        ? task.totalCount
+        : displayCount;
     final rawProgress = task.totalCount <= 0
         ? 0.0
-        : task.successCount / task.totalCount;
+        : clampedCount / task.totalCount;
     final progress = rawProgress < 0
         ? 0.0
         : rawProgress > 1
@@ -325,6 +456,7 @@ class DownloadManagerPage extends StatelessWidget {
           task,
           service.kindOf(task.bookUrl).unit,
           globallyPaused: globallyPaused,
+          cachedCount: clampedCount,
         ),
         statusColor: _statusColor(
           context,
@@ -372,7 +504,7 @@ class DownloadManagerPage extends StatelessWidget {
         const GlassMenuDivider(),
         const GlassMenuItem(
           value: 'delete',
-          label: '刪除任務',
+          label: '刪除緩存',
           icon: Icons.delete_outline_rounded,
           destructive: true,
         ),
@@ -413,19 +545,8 @@ class DownloadManagerPage extends StatelessWidget {
     DownloadService service,
     DownloadTask task,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
     service.removeTask(task.bookUrl);
-    if (task.isCompleted) return;
-    final book = await getIt<BookDao>().getByUrl(task.bookUrl);
-    if (book == null ||
-        !book.isInBookshelf ||
-        book.isLocal ||
-        book.bookKind == BookSourceKind.audio) {
-      return;
-    }
-    messenger.showSnackBar(
-      const SnackBar(content: UiText('已刪除。書架上的書下次開 App 會再排回下載，不想下載請改按暫停')),
-    );
+    await getIt<ReaderChapterContentDao>().deleteByBookUrl(task.bookUrl);
   }
 
   void _showFailureDetails(
@@ -454,13 +575,13 @@ class DownloadManagerPage extends StatelessWidget {
 
     showAppAlert<void>(
       context: context,
-      title: '下載失敗原因',
+      title: '緩存失敗原因',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           detailRow('書籍', context.zh(task.bookName), translate: false),
-          detailRow('失敗類型', task.lastErrorReason ?? '下載失敗'),
+          detailRow('失敗類型', task.lastErrorReason ?? '緩存失敗'),
           if (task.lastErrorChapterIndex != null)
             detailRow(
               kind.entryLabel,
@@ -481,26 +602,27 @@ class DownloadManagerPage extends StatelessWidget {
     DownloadTask task,
     String unit, {
     required bool globallyPaused,
+    required int cachedCount,
   }) {
     if (task.isCompleted && task.errorCount == 0) {
-      return '下載完成';
+      return '緩存完成';
     }
     if (task.endedWithFailures) {
       // 還沒有目錄（例如抓目錄就失敗）時總數是 0，不寫「0/0 章」。
-      if (task.totalCount <= 0) return '下載失敗';
+      if (task.totalCount <= 0) return '緩存失敗';
       final failed = task.errorCount > 0 ? '，${task.errorCount} $unit失敗' : '';
-      return '下載失敗：已下載 ${task.successCount}/${task.totalCount} $unit$failed';
+      return '緩存失敗：已緩存 $cachedCount/${task.totalCount} $unit$failed';
     }
     if (globallyPaused) {
-      return '已暫停全部 ${task.successCount}/${task.totalCount} $unit';
+      return '已暫停全部 $cachedCount/${task.totalCount} $unit';
     }
     if (task.isPaused) {
-      return '已暫停 ${task.successCount}/${task.totalCount} $unit';
+      return '已暫停 $cachedCount/${task.totalCount} $unit';
     }
     if (task.isWaiting) {
-      return '等待中 ${task.successCount}/${task.totalCount} $unit';
+      return '等待中 $cachedCount/${task.totalCount} $unit';
     }
-    return '${task.successCount} / ${task.totalCount} $unit';
+    return '$cachedCount / ${task.totalCount} $unit';
   }
 
   Color _statusColor(
@@ -665,7 +787,7 @@ class _TaskRow extends StatelessWidget implements GroupedSkeletonItem {
     vertical: AppSpacing.md,
   );
   static const double _progressHeight = 4;
-  static const String _downloadingText = '正在下載…';
+  static const String _downloadingText = '正在緩存…';
   static final TextStyle _titleStyle = AppTextStyles.bodyBase.copyWith(
     height: 1.3,
     fontWeight: FontWeight.w500,
