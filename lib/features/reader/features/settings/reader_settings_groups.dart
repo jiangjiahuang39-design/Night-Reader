@@ -519,6 +519,15 @@ class ReaderSettingsGroups {
           ),
         ),
       ),
+      _Watch<bool>(
+        listenable: settings,
+        select: () => settings.verticalSwipeToExit,
+        builder: (context, enabled) => GroupedSwitchRow(
+          title: '上滑退出閱讀',
+          value: enabled,
+          onChanged: settings.setVerticalSwipeToExit,
+        ),
+      ),
     ],
   );
 
