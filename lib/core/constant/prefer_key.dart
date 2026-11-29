@@ -281,6 +281,8 @@ class PreferKey {
   static const String readerHorizontalPageTurn = 'reader_horizontal_page_turn';
   static const String readerHorizontalPageTurnStyle =
       'reader_horizontal_page_turn_style';
+  static const String readerVerticalSwipeToExit =
+      'reader_vertical_swipe_to_exit';
   static const String readerUse24HourClock = 'reader_use_24_hour_clock';
 
   /// 全書進度顯示到小數第幾位。
