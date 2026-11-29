@@ -662,7 +662,6 @@ class _ReaderTextViewState extends State<ReaderTextView>
       if (!await layOut()) return false;
       var laidOutFor = _viewportSize;
       _pendingAnchor = (anchor: anchor, blocks: blocks);
-      _pendingScrollOffset = _restingOffset(anchor, blocks);
       _lastReportedLocation = normalized;
       _setTextLaidOut(true);
       _setRestoreBudget(isCurrent, PumpState.rebuilding);
