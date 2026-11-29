@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:night_reader/features/reader/screen/reader_page_shell.dart';
 import 'package:night_reader/core/constant/prefer_key.dart';
 import 'package:night_reader/core/di/injection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1835,10 +1836,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
         color: widget.backgroundColor,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22 * (1 - t)),
-            blurRadius: 18,
-            spreadRadius: 1,
-            offset: Offset(leftEdge ? -4 : 4, 0),
+            color: Colors.black.withValues(alpha: 0.14 * (1 - t)),
+            blurRadius: 10,
+            spreadRadius: 0,
+            offset: Offset(leftEdge ? -2 : 2, 0),
           ),
         ],
       ),
@@ -1876,10 +1877,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
         return Stack(
           fit: StackFit.expand,
           children: [
-            snapshotWidget,
+            opaqueTarget,
             Transform.translate(
-              offset: Offset(-width + _dragOffset, 0),
-              child: withEdgeShadow(opaqueTarget, leftEdge: false),
+              offset: Offset(_dragOffset, 0),
+              child: withEdgeShadow(snapshotWidget, leftEdge: true),
             ),
           ],
         );
@@ -1915,9 +1916,15 @@ class _ReaderTextViewState extends State<ReaderTextView>
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = widget.horizontalPageTurn
+        ? ReaderBottomInsetScope.of(context)
+        : 0.0;
     return LayoutBuilder(
       builder: (context, constraints) {
-        _viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+        _viewportSize = Size(
+          constraints.maxWidth,
+          math.max(1.0, constraints.maxHeight - bottomInset),
+        );
         final state = widget.runtime.state;
         // 排版中、等掀紙但正文還沒建：只畫紙。
         if (_stage case _LayingOut() || _AwaitingReveal(buildsText: false)) {
@@ -1961,10 +1968,13 @@ class _ReaderTextViewState extends State<ReaderTextView>
             currentTop,
             _viewportSize.height,
           );
-          bottomMaskHeight =
+          final lineMask =
               (_viewportSize.height - (snappedBottom - currentTop) + 1.5)
                   .clamp(0.0, _viewportSize.height)
                   .toDouble();
+          bottomMaskHeight = lineMask + bottomInset;
+        } else if (widget.horizontalPageTurn && bottomInset > 0) {
+          bottomMaskHeight = bottomInset;
         }
         final basePage = RepaintBoundary(
           key: _pageBoundaryKey,
