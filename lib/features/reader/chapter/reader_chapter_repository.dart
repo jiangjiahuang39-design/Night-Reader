@@ -281,7 +281,10 @@ class ReaderChapterRepository {
     return title == null || title.isEmpty ? null : title;
   }
 
-  Future<ReaderContent> loadContent(int chapterIndex) async {
+  Future<ReaderContent> loadContent(
+    int chapterIndex, {
+    CancelToken? cancelToken,
+  }) async {
     await ensureChapters();
     final safeIndex = _normalizeChapterIndex(chapterIndex);
     final cached = _contentCache.remove(safeIndex);
@@ -289,10 +292,15 @@ class ReaderChapterRepository {
       _contentCache[safeIndex] = cached;
       return cached;
     }
-    final inFlight = _contentInFlight[safeIndex];
+    final inFlight = cancelToken == null ? _contentInFlight[safeIndex] : null;
     if (inFlight != null) return inFlight;
     late final Future<ReaderContent> task;
-    task = _loadContentUncached(safeIndex, _contentCacheGeneration);
+    task = _loadContentUncached(
+      safeIndex,
+      _contentCacheGeneration,
+      cancelToken: cancelToken,
+    );
+    if (cancelToken != null) return task;
     _contentInFlight[safeIndex] = task;
     try {
       return await task;
@@ -303,10 +311,13 @@ class ReaderChapterRepository {
     }
   }
 
-  Future<ReaderContent?> preloadContent(int chapterIndex) async {
+  Future<ReaderContent?> preloadContent(
+    int chapterIndex, {
+    CancelToken? cancelToken,
+  }) async {
     await ensureChapters();
     if (!_isValidChapterIndex(chapterIndex)) return null;
-    return loadContent(chapterIndex);
+    return loadContent(chapterIndex, cancelToken: cancelToken);
   }
 
   ReaderContent? cachedContent(int chapterIndex) => _contentCache[chapterIndex];
@@ -426,8 +437,9 @@ class ReaderChapterRepository {
 
   Future<ReaderContent> _loadContentUncached(
     int chapterIndex,
-    int cacheGeneration,
-  ) async {
+    int cacheGeneration, {
+    CancelToken? cancelToken,
+  }) async {
     final chapter = chapterAt(chapterIndex);
     if (chapter == null) {
       throw const ReaderContentUnavailableException('章節內容載入失敗: 找不到章節');
@@ -450,6 +462,7 @@ class ReaderChapterRepository {
       chapterIndex,
       chapter,
       cacheGeneration,
+      cancelToken: cancelToken,
     );
     if (loaded != null) {
       if (cacheGeneration == _contentCacheGeneration) {
@@ -581,8 +594,9 @@ class ReaderChapterRepository {
   Future<({ReaderContent content, String raw})?> _loadViaContentPipeline(
     int chapterIndex,
     BookChapter chapter,
-    int cacheGeneration,
-  ) async {
+    int cacheGeneration, {
+    CancelToken? cancelToken,
+  }) async {
     final localExtension = localBookExtensionFromPath(book.bookUrl);
     if (book.isLocal &&
         book.bookUrl.startsWith('local://') &&
@@ -598,6 +612,7 @@ class ReaderChapterRepository {
       chapterIndex: chapterIndex,
       chapter: chapter,
       saveChapterMetadata: !book.isLocal,
+      cancelToken: cancelToken,
     );
     if (prepared.isFailed) {
       throw ReaderContentUnavailableException(
