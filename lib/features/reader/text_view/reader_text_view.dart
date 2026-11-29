@@ -1633,7 +1633,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
     final progress =
         ((upward - 8.0) / (_verticalExitThreshold - 8.0)).clamp(0.0, 1.0);
     final topInset = MediaQuery.paddingOf(context).top;
-    final topOffset = topInset + 18.0 + progress * 18.0;
+    final topOffset = topInset + 28.0;
     final ready = _verticalExitReady;
 
     return Positioned(
@@ -1647,7 +1647,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color: Colors.white.withValues(
                     alpha: ready ? 0.28 : 0.12,
@@ -1663,8 +1663,8 @@ class _ReaderTextViewState extends State<ReaderTextView>
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 10,
+                  horizontal: 28,
+                  vertical: 12,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1672,19 +1672,24 @@ class _ReaderTextViewState extends State<ReaderTextView>
                     AnimatedScale(
                       scale: ready ? 1.12 : 0.96,
                       duration: const Duration(milliseconds: 120),
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: ready
-                              ? Colors.white.withValues(alpha: 0.92)
-                              : Colors.white.withValues(alpha: 0.18),
-                        ),
-                        child: Icon(
-                          Icons.arrow_upward_rounded,
-                          size: 16,
-                          color: ready ? Colors.black87 : Colors.white,
+                      child: AnimatedRotation(
+                        turns: ready ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: ready
+                                ? Colors.white.withValues(alpha: 0.92)
+                                : Colors.white.withValues(alpha: 0.18),
+                          ),
+                          child: Icon(
+                            Icons.arrow_upward_rounded,
+                            size: 16,
+                            color: ready ? Colors.black87 : Colors.white,
+                          ),
                         ),
                       ),
                     ),
