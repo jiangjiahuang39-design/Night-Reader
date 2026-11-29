@@ -368,7 +368,7 @@ class _AboutPageState extends State<AboutPage> {
                   Icons.download_rounded,
                   tint: AppTint.azurite,
                 ),
-                title: '背景下載佇列',
+                title: '背景緩存佇列',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
