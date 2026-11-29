@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:night_reader/core/constant/prefer_key.dart';
@@ -456,9 +457,16 @@ class ReaderRuntime extends ChangeNotifier {
 
   int _preloadGeneration = 0;
   int? _lastPreloadAnchor;
+  CancelToken? _preloadCancelToken;
+
+  void _cancelPreload() {
+    _preloadGeneration++;
+    _preloadCancelToken?.cancel('superseded');
+    _preloadCancelToken = null;
+  }
 
   ReaderOperationToken beginJumpOperation({ReaderLocation? location}) {
-    _preloadGeneration++;
+    _cancelPreload();
     _lastPreloadAnchor = null;
     if (!_openStarted && location != null) _jumpedBeforeOpen = location;
     final token = stateMachine.beginJump(location: location);
@@ -580,22 +588,33 @@ class ReaderRuntime extends ChangeNotifier {
     if (count == 0) return;
     if (_lastPreloadAnchor == chapterIndex) return;
     _lastPreloadAnchor = chapterIndex;
-    final generation = ++_preloadGeneration;
-    unawaited(_runPreload(chapterIndex, count, generation));
+    _cancelPreload();
+    final generation = _preloadGeneration;
+    final cancelToken = _preloadCancelToken = CancelToken();
+    unawaited(_runPreload(chapterIndex, count, generation, cancelToken));
   }
 
-  Future<void> _runPreload(int fromChapter, int count, int generation) async {
+  Future<void> _runPreload(
+    int fromChapter,
+    int count,
+    int generation,
+    CancelToken cancelToken,
+  ) async {
     final total = repository.chapterCount;
     final limit = count < 0 ? total - 1 - fromChapter : count;
     for (var offset = 1; offset <= limit; offset++) {
-      if (disposed || generation != _preloadGeneration) return;
+      if (disposed ||
+          generation != _preloadGeneration ||
+          cancelToken.isCancelled) {
+        return;
+      }
       final target = fromChapter + offset;
       if (target >= total) return;
       if (repository.cachedContent(target) != null) continue;
       try {
-        await repository.preloadContent(target);
+        await repository.preloadContent(target, cancelToken: cancelToken);
       } catch (_) {
-        // 預緩存失敗不影響當前閱讀
+        // 預緩存失敗或被跳章取消均不影響當前閱讀
       }
     }
   }
@@ -835,7 +854,7 @@ class ReaderRuntime extends ChangeNotifier {
   @override
   void dispose() {
     disposed = true;
-    _preloadGeneration++;
+    _cancelPreload();
     if (!_openFinished.isCompleted) _openFinished.complete();
     repository.dispose();
     progressController.dispose();
