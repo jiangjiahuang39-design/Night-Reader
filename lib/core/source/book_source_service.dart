@@ -97,6 +97,7 @@ class BookSourceService {
     String? nextChapterUrl,
     int? pageConcurrency,
     CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) => _runOnSource(
     _contentTask(
       source,
@@ -109,6 +110,7 @@ class BookSourceService {
     book: book,
     chapter: chapter,
     cancelToken: cancelToken,
+    onFirstPage: onFirstPage,
   );
 
   /// [content]（一章的正文）裡還沒存的插圖抓進 [dir]，回傳還沒抓到、也還
@@ -585,6 +587,7 @@ Future<R> _runOnSource<R>(
   Book? book,
   BookChapter? chapter,
   CancelToken? cancelToken,
+  void Function(String firstPage)? onFirstPage,
 }) async {
   // 付費章節的正文、圖、音訊都不抓（ADR 0057）：網站只會回付費提示，夜讀
   // 也不替使用者買。閱讀器、下載、朗讀、校驗都經過這裡。
@@ -603,11 +606,12 @@ Future<R> _runOnSource<R>(
       ),
       affinity: source?.bookSourceUrl,
       cancelToken: cancelToken,
-      onProgress: debug == null
+      onProgress: (debug == null && onFirstPage == null)
           ? null
           : (entry) => switch (entry) {
-              LoggedRequestLine(:final line) => debug.onRequest(line),
-              SourceDebugNote(:final message) => debug.onNote(message),
+              LoggedRequestLine(:final line) => debug?.onRequest(line),
+              SourceDebugNote(:final message) => debug?.onNote(message),
+              FirstContentPageReady(:final content) => onFirstPage?.call(content),
               _ => null,
             },
     );
