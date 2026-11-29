@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:night_reader/features/reader/screen/reader_page_shell.dart';
 import 'package:night_reader/core/constant/prefer_key.dart';
 import 'package:night_reader/core/di/injection.dart';
@@ -54,6 +55,7 @@ import 'view/reader_scroll_view.dart';
 import 'view/viewport_commands.dart';
 
 import 'package:night_reader/core/chinese/ui_language.dart';
+import 'package:night_reader/shared/widgets/text/ui_text.dart';
 
 class ReaderTextView extends StatefulWidget {
   const ReaderTextView({
@@ -87,6 +89,8 @@ class ReaderTextView extends StatefulWidget {
     this.pageTurnDuration = const Duration(milliseconds: 260),
     this.horizontalPageTurn = false,
     this.horizontalPageTurnStyle = ReaderHorizontalPageTurnStyle.slide,
+    this.verticalSwipeToExit = true,
+    this.onVerticalExit,
     this.skeletonBreath,
   });
 
@@ -159,6 +163,8 @@ class ReaderTextView extends StatefulWidget {
   final Duration pageTurnDuration;
   final bool horizontalPageTurn;
   final ReaderHorizontalPageTurnStyle horizontalPageTurnStyle;
+  final bool verticalSwipeToExit;
+  final VoidCallback? onVerticalExit;
 
   @override
   State<ReaderTextView> createState() => _ReaderTextViewState();
@@ -1558,6 +1564,149 @@ class _ReaderTextViewState extends State<ReaderTextView>
     if (mounted) setState(() {});
   }
 
+  static const double _verticalExitThreshold = 88.0;
+  bool _verticalExitTracking = false;
+  double _verticalExitDragDy = 0.0;
+  bool _verticalExitReady = false;
+
+  void _onVerticalDragStart(DragStartDetails details) {
+    if (!widget.horizontalPageTurn ||
+        !widget.verticalSwipeToExit ||
+        widget.onVerticalExit == null ||
+        _dragOriginTop != null ||
+        (_horizontalController?.isAnimating ?? false)) {
+      return;
+    }
+    final mq = MediaQuery.of(context);
+    final bottomGuard = math.max(28.0, mq.padding.bottom + 12.0);
+    if (details.globalPosition.dy > mq.size.height - bottomGuard) {
+      _verticalExitTracking = false;
+      return;
+    }
+    _verticalExitTracking = true;
+    _verticalExitDragDy = 0.0;
+    _verticalExitReady = false;
+  }
+
+  void _onVerticalDragUpdate(DragUpdateDetails details) {
+    if (!_verticalExitTracking) return;
+    _verticalExitDragDy += details.delta.dy;
+    final upward = (-_verticalExitDragDy).clamp(0.0, 180.0);
+    final ready = upward >= _verticalExitThreshold;
+    if (ready != _verticalExitReady) {
+      _verticalExitReady = ready;
+      if (ready) {
+        unawaited(HapticFeedback.lightImpact());
+      }
+    }
+    setState(() {});
+  }
+
+  void _onVerticalDragEnd(DragEndDetails details) {
+    if (!_verticalExitTracking) return;
+    final velocityY = details.velocity.pixelsPerSecond.dy;
+    final shouldExit =
+        _verticalExitReady || (velocityY < -750 && -_verticalExitDragDy > 36);
+    _verticalExitTracking = false;
+    _verticalExitDragDy = 0.0;
+    _verticalExitReady = false;
+    setState(() {});
+    if (shouldExit) {
+      widget.onVerticalExit?.call();
+    }
+  }
+
+  void _onVerticalDragCancel() {
+    if (!_verticalExitTracking) return;
+    _verticalExitTracking = false;
+    _verticalExitDragDy = 0.0;
+    _verticalExitReady = false;
+    setState(() {});
+  }
+
+  Widget _buildVerticalExitPill() {
+    final upward = (-_verticalExitDragDy).clamp(0.0, 180.0);
+    if (!_verticalExitTracking || upward <= 8.0) {
+      return const SizedBox.shrink();
+    }
+    final progress =
+        ((upward - 8.0) / (_verticalExitThreshold - 8.0)).clamp(0.0, 1.0);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final topOffset = topInset + 18.0 + progress * 18.0;
+    final ready = _verticalExitReady;
+
+    return Positioned(
+      top: topOffset,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: Center(
+          child: Opacity(
+            opacity: progress,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: Colors.white.withValues(
+                    alpha: ready ? 0.28 : 0.12,
+                  ),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedScale(
+                      scale: ready ? 1.12 : 0.96,
+                      duration: const Duration(milliseconds: 120),
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: ready
+                              ? Colors.white.withValues(alpha: 0.92)
+                              : Colors.white.withValues(alpha: 0.18),
+                        ),
+                        child: Icon(
+                          Icons.arrow_upward_rounded,
+                          size: 16,
+                          color: ready ? Colors.black87 : Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    UiText(
+                      ready ? '松手『退出閱讀』' : '上滑『退出閱讀』',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   bool _isTextCovered() => _veilHoldsText;
 
   void _detachController(ReaderViewportController? controller) {
@@ -2022,7 +2171,14 @@ class _ReaderTextViewState extends State<ReaderTextView>
             ),
           ),
         );
-        final readerStack = _buildHorizontalTransition(basePage);
+        final readerStack = Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildHorizontalTransition(basePage),
+            if (widget.horizontalPageTurn && widget.verticalSwipeToExit)
+              _buildVerticalExitPill(),
+          ],
+        );
         // 長按與捲動在同一個手勢競技場：先拖動就是捲動，按住不動才選字。
         // 選取層在點擊層之外，按把手與選單不會被當成點正文。
         return ColoredBox(
@@ -2070,6 +2226,34 @@ class _ReaderTextViewState extends State<ReaderTextView>
                       : null,
                   onHorizontalDragCancel:
                       widget.horizontalPageTurn ? _onHorizontalDragCancel : null,
+                  onVerticalDragStart:
+                      widget.horizontalPageTurn &&
+                              widget.verticalSwipeToExit &&
+                              widget.onVerticalExit != null &&
+                              !controlsVisible &&
+                              !_veilHoldsText
+                          ? _onVerticalDragStart
+                          : null,
+                  onVerticalDragUpdate:
+                      widget.horizontalPageTurn &&
+                              widget.verticalSwipeToExit &&
+                              widget.onVerticalExit != null &&
+                              !controlsVisible &&
+                              !_veilHoldsText
+                          ? _onVerticalDragUpdate
+                          : null,
+                  onVerticalDragEnd:
+                      widget.horizontalPageTurn &&
+                              widget.verticalSwipeToExit &&
+                              widget.onVerticalExit != null &&
+                              !controlsVisible &&
+                              !_veilHoldsText
+                          ? _onVerticalDragEnd
+                          : null,
+                  onVerticalDragCancel:
+                      widget.horizontalPageTurn && widget.verticalSwipeToExit
+                          ? _onVerticalDragCancel
+                          : null,
                   onLongPressStart:
                       widget.textSelectionEnabled &&
                           !controlsVisible &&
