@@ -803,7 +803,9 @@ class _ReaderTextViewState extends State<ReaderTextView>
     final pre = getIt.isRegistered<SharedPreferences>()
         ? (getIt<SharedPreferences>().getInt(PreferKey.preDownloadNum) ?? 3)
         : 3;
-    final top = pre == 0 || (offset >= 0 && _documentIndex.beforeExtent == 0)
+    final anchorOffset = widget.runtime.state.layoutSpec.anchorOffsetInViewport;
+    final top = pre == 0 ||
+            (_documentIndex.beforeExtent == 0 && offset >= -anchorOffset - 1)
         ? math.max(offset, -_documentIndex.beforeExtent)
         : offset - _admission.backwardGuaranteedWindow;
     final bottom = pre == 0
