@@ -1574,7 +1574,8 @@ class _ReaderTextViewState extends State<ReaderTextView>
         !widget.verticalSwipeToExit ||
         widget.onVerticalExit == null ||
         _dragOriginTop != null ||
-        (_horizontalController?.isAnimating ?? false)) {
+        _horizontalAnimating ||
+        (_pageTurnAnim?.isAnimating ?? false)) {
       return;
     }
     final mq = MediaQuery.of(context);
