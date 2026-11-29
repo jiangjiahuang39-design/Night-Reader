@@ -1641,7 +1641,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
       return const SizedBox.shrink();
     }
     final topInset = MediaQuery.paddingOf(context).top;
-    final topOffset = topInset + 104.0;
+    final topOffset = topInset + 64.0;
     final ready = _verticalExitReady;
 
     return Positioned(
@@ -1652,8 +1652,8 @@ class _ReaderTextViewState extends State<ReaderTextView>
         child: Center(
           child: AnimatedOpacity(
             opacity: progress,
-            duration: Duration(milliseconds: _verticalExitTracking ? 60 : 280),
-            curve: Curves.easeOut,
+            duration: Duration(milliseconds: _verticalExitTracking ? 60 : 520),
+            curve: _verticalExitTracking ? Curves.easeOut : Curves.easeIn,
             onEnd: () {
               if (!_verticalExitTracking && _verticalExitVisible && mounted) {
                 setState(() {
@@ -1666,7 +1666,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
               constraints: const BoxConstraints(minWidth: 210),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xD92B313B),
+                  color: const Color(0xE62B313B),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(
