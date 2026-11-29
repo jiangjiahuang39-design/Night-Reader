@@ -355,7 +355,8 @@ class ReaderChapterContentDao extends DatabaseAccessor<AppDatabase>
       WHERE rc.status = ?
         AND rc.content IS NOT NULL
         AND rc.content != ''
-        AND rc.origin != 'loc_book'
+        AND rc.origin NOT IN ('local', 'loc_book')
+        AND rc.origin NOT LIKE 'loc_%'
       GROUP BY rc.origin, rc.bookUrl
       ORDER BY lastUpdatedAt DESC
       ''',
