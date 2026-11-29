@@ -4,6 +4,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:night_reader/core/constant/prefer_key.dart';
+import 'package:night_reader/core/di/injection.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/rendering.dart';
 
 import 'package:night_reader/core/models/book/book_chapter.dart';
@@ -724,6 +727,8 @@ class _ReaderTextViewState extends State<ReaderTextView>
     if (withLead) {
       top -= _admission.backwardGuaranteedWindow;
       bottom += _admission.guaranteedWindow;
+    } else {
+      top = math.max(top, -_documentIndex.beforeExtent);
     }
     if (_pipeline.edgeFinal(forward: false)) {
       top = math.max(top, -_documentIndex.beforeExtent);
@@ -795,8 +800,15 @@ class _ReaderTextViewState extends State<ReaderTextView>
     if (widget.runtime.pendingLocation != null) return;
     final offset = _effectiveScrollOffset();
     if (offset == null || _viewportSize.height <= 0) return;
-    final top = offset - _admission.backwardGuaranteedWindow;
-    final bottom = offset + _viewportSize.height + _admission.guaranteedWindow;
+    final pre = getIt.isRegistered<SharedPreferences>()
+        ? (getIt<SharedPreferences>().getInt(PreferKey.preDownloadNum) ?? 3)
+        : 3;
+    final top = pre == 0
+        ? math.max(offset, -_documentIndex.beforeExtent)
+        : offset - _admission.backwardGuaranteedWindow;
+    final bottom = pre == 0
+        ? math.min(offset + _viewportSize.height, _documentIndex.afterExtent)
+        : offset + _viewportSize.height + _admission.guaranteedWindow;
     _pipeline.reconcile(top: top, bottom: bottom, windowCenter: _windowCenter);
   }
 
