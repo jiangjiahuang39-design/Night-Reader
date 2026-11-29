@@ -180,6 +180,7 @@ class ReaderPageShell extends StatelessWidget {
     this.onMenuHidden,
     this.onChapterPanelChanged,
     this.onChapterPanelClosed,
+    this.horizontalPageTurn = false,
   });
 
   final Book book;
@@ -216,6 +217,7 @@ class ReaderPageShell extends StatelessWidget {
   final ReaderChapterNavigationState navigation;
   final bool isAutoPaging;
   final bool hideStatusBar;
+  final bool horizontalPageTurn;
   final ReaderInfoSlots headerInfo;
   final ReaderInfoSlots footerInfo;
 
@@ -308,10 +310,12 @@ class ReaderPageShell extends StatelessWidget {
     // 正文與頁首、頁尾之間的空隙（上下邊距）裡的漸隱，最多 [edgeFade]。
     // 邊距是 0 時沒有空隙，切口照舊。
     final fadeTop = math.min(layout.contentTop - layout.headerExtent, edgeFade);
-    final fadeBottom = math.min(
-      layout.contentBottom - layout.footerExtent,
-      edgeFade,
-    );
+    final fadeBottom = horizontalPageTurn
+        ? 0.0
+        : math.min(
+            layout.contentBottom - layout.footerExtent,
+            edgeFade,
+          );
     // 自動翻頁提示放在頁尾；頁尾關閉時改放頁首。
     final autoPageInFooter = layout.showFooterInfo;
     // 亮度條和上下選單的左緣對齊，但最多離邊 16：正文欄收窄、選單收到畫面
@@ -344,14 +348,19 @@ class ReaderPageShell extends StatelessWidget {
                 // 頁首頁尾，也不淡掉正文區裡的字。
                 Positioned.fill(
                   top: layout.contentTop - fadeTop,
-                  bottom: layout.contentBottom - fadeBottom,
+                  bottom: horizontalPageTurn ? 0 : layout.contentBottom - fadeBottom,
                   child: ClipRect(
                     child: Padding(
                       padding: EdgeInsets.only(
                         top: fadeTop,
-                        bottom: fadeBottom,
+                        bottom: horizontalPageTurn ? 0 : fadeBottom,
                       ),
-                      child: content,
+                      child: horizontalPageTurn
+                          ? ReaderBottomInsetScope(
+                              bottomInset: layout.contentBottom,
+                              child: content,
+                            )
+                          : content,
                     ),
                   ),
                 ),
@@ -735,16 +744,18 @@ class _PermanentInfoBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            shell.backgroundColor.withValues(alpha: 0.0),
-            shell.backgroundColor.withValues(alpha: 0.88),
-          ],
-        ),
-      ),
+      decoration: shell.horizontalPageTurn
+          ? null
+          : BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  shell.backgroundColor.withValues(alpha: 0.0),
+                  shell.backgroundColor.withValues(alpha: 0.88),
+                ],
+              ),
+            ),
       child: Padding(
         padding: EdgeInsets.only(bottom: rowBottom),
         child: Align(
@@ -1353,3 +1364,23 @@ class _ReaderControlsDismissLayerState
 
 /// 頁首頁尾自動翻頁圖示的大小：預設字級 11 時是 13，跟著字級等比放大。
 double _infoIconSize(double fontSize) => 13 * fontSize / kReaderInfoFontSize;
+
+class ReaderBottomInsetScope extends InheritedWidget {
+  const ReaderBottomInsetScope({
+    super.key,
+    required this.bottomInset,
+    required super.child,
+  });
+
+  final double bottomInset;
+
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ReaderBottomInsetScope>()
+          ?.bottomInset ??
+      0.0;
+
+  @override
+  bool updateShouldNotify(ReaderBottomInsetScope oldWidget) =>
+      bottomInset != oldWidget.bottomInset;
+}
