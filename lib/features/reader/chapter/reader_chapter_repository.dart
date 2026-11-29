@@ -103,6 +103,12 @@ class ReaderChapterRepository {
   final Map<int, ReaderContent> _contentCache = <int, ReaderContent>{};
   final Map<int, Future<ReaderContent>> _contentInFlight =
       <int, Future<ReaderContent>>{};
+  final Set<int> _partialChapters = <int>{};
+  void Function(int chapterIndex, ReaderContent fullContent)? onChapterCompleted;
+
+  bool isPartial(int chapterIndex) => _partialChapters.contains(chapterIndex);
+  bool isChapterLoading(int chapterIndex) =>
+      _contentInFlight.containsKey(chapterIndex);
   int _contentCacheGeneration = 0;
   int _contentGeneration = 0;
   final Map<int, String> _materializedContentIdentities = <int, String>{};
