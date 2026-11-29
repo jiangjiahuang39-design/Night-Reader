@@ -11,6 +11,7 @@ import 'package:night_reader/shared/widgets/lists/grouped_list.dart';
 import 'package:provider/provider.dart';
 
 import 'settings_provider.dart';
+import 'theme_settings_provider.dart';
 
 /// 閱讀偏好：完整的排版、版面、頁首頁尾、翻頁、自動翻頁、繁簡、點擊區域、
 /// 音量鍵、朗讀與螢幕設定。和閱讀器內「外觀與排版」面板（精簡版）用同一組區塊與同一個
@@ -64,7 +65,10 @@ class _ReadingSettingsPageState extends State<ReadingSettingsPage> {
           children: [
             _groups.typography(),
             ..._groups.pageLayout(),
-            _groups.pageTurn(),
+            _groups.pageTurn(
+              showVerticalSwipeToExit:
+                  context.watch<ThemeSettingsProvider>().horizontalPageTurn,
+            ),
             _groups.autoPage(),
             _groups.chineseConvert(),
             _groups.illustrations(),
