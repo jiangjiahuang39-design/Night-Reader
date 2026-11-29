@@ -727,7 +727,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
     if (withLead) {
       top -= _admission.backwardGuaranteedWindow;
       bottom += _admission.guaranteedWindow;
-    } else {
+    } else if (resting >= -1.0) {
       top = math.max(top, -_documentIndex.beforeExtent);
     }
     if (_pipeline.edgeFinal(forward: false)) {
