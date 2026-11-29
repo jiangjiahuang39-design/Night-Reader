@@ -611,6 +611,8 @@ class _ReaderPageState extends State<ReaderPage>
                 AppPageTransition.glide => ReaderHorizontalPageTurnStyle.glide,
                 _ => ReaderHorizontalPageTurnStyle.slide,
               },
+              verticalSwipeToExit: _host.settings.verticalSwipeToExit,
+              onVerticalExit: () => unawaited(Navigator.of(context).maybePop()),
             ),
             if (runtime.state.lifecycle == ReaderLifecycle.unavailable)
               Align(
