@@ -95,6 +95,7 @@ class ChapterContentPreparationPipeline {
     bool saveChapterMetadata = true,
     int maxAttempts = 1,
     CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     final store = contentStore;
     if (!forceRefresh && store != null) {
@@ -129,6 +130,7 @@ class ChapterContentPreparationPipeline {
       saveChapterMetadata: saveChapterMetadata,
       maxAttempts: maxAttempts,
       cancelToken: cancelToken,
+      onFirstPage: onFirstPage,
     );
     _inFlight[key] = fetch;
     return fetch.whenComplete(() {
@@ -209,6 +211,7 @@ class ChapterContentPreparationPipeline {
     required bool saveChapterMetadata,
     required int maxAttempts,
     required CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     final attempts = maxAttempts < 1 ? 1 : maxAttempts;
     for (var attempt = 0; attempt < attempts; attempt++) {
@@ -217,6 +220,7 @@ class ChapterContentPreparationPipeline {
         chapter: chapter,
         sourceOverride: sourceOverride,
         cancelToken: cancelToken,
+        onFirstPage: onFirstPage,
       );
       // 規則 JS 可能把取消接住、當成抓不到：取消了就什麼都不寫。
       if (cancelToken?.cancelError case final cancelled?) throw cancelled;
@@ -272,6 +276,7 @@ class ChapterContentPreparationPipeline {
     required BookChapter chapter,
     required BookSource? sourceOverride,
     required CancelToken? cancelToken,
+    void Function(String firstPage)? onFirstPage,
   }) async {
     try {
       if (book.isLocal) {
@@ -306,6 +311,7 @@ class ChapterContentPreparationPipeline {
         chapter,
         nextChapterUrl: nextChapterUrl,
         cancelToken: cancelToken,
+        onFirstPage: onFirstPage,
       );
       if (raw.trim().isEmpty) {
         const message = '章節內容為空 (可能解析規則有誤)';
