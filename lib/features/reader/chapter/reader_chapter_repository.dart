@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:night_reader/core/network/cancellation.dart';
 import 'package:night_reader/core/database/dao/book_dao.dart';
 import 'package:night_reader/core/database/dao/book_source_dao.dart';
 import 'package:night_reader/core/database/dao/chapter_dao.dart';
@@ -292,8 +293,12 @@ class ReaderChapterRepository {
       _contentCache[safeIndex] = cached;
       return cached;
     }
-    final inFlight = cancelToken == null ? _contentInFlight[safeIndex] : null;
-    if (inFlight != null) return inFlight;
+    final inFlight = _contentInFlight[safeIndex];
+    if (inFlight != null) {
+      return cancelToken == null
+          ? inFlight
+          : untilCancelled(inFlight, cancelToken);
+    }
     late final Future<ReaderContent> task;
     task = _loadContentUncached(
       safeIndex,
