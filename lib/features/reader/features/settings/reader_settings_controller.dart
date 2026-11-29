@@ -103,6 +103,8 @@ class ReaderSettingsController extends ChangeNotifier {
   int pageTurnOverlap = ReaderPrefsSnapshot.defaults().pageTurnOverlap;
   ReaderPageTurnSpeed pageTurnSpeed =
       ReaderPrefsSnapshot.defaults().pageTurnSpeed;
+  bool verticalSwipeToExit =
+      ReaderPrefsSnapshot.defaults().verticalSwipeToExit;
   bool horizontalPageTurn = ReaderPrefsSnapshot.defaults().horizontalPageTurn;
   ReaderHorizontalPageTurnStyle horizontalPageTurnStyle =
       ReaderPrefsSnapshot.defaults().horizontalPageTurnStyle;
@@ -187,6 +189,7 @@ class ReaderSettingsController extends ChangeNotifier {
     hideNavigationBar = snapshot.hideNavigationBar;
     pageTurnOverlap = snapshot.pageTurnOverlap;
     pageTurnSpeed = snapshot.pageTurnSpeed;
+    verticalSwipeToExit = snapshot.verticalSwipeToExit;
     horizontalPageTurn = snapshot.horizontalPageTurn;
     horizontalPageTurnStyle = snapshot.horizontalPageTurnStyle;
     use24HourClock = snapshot.use24HourClock;
@@ -672,6 +675,13 @@ class ReaderSettingsController extends ChangeNotifier {
     value,
     current: horizontalPageTurnStyle,
     put: (v) => horizontalPageTurnStyle = v,
+  );
+
+  void setVerticalSwipeToExit(bool value) => _set(
+    ReaderSettings.verticalSwipeToExit,
+    value,
+    current: verticalSwipeToExit,
+    put: (v) => verticalSwipeToExit = v,
   );
 
   void setUse24HourClock(bool value, {bool force = false}) => _set(
