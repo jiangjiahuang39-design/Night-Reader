@@ -1666,7 +1666,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
             duration: Duration(
               milliseconds: _verticalExitArrowReturning
                   ? 0
-                  : (_verticalExitTracking ? 60 : 280),
+                  : (_verticalExitTracking ? 60 : 450),
             ),
             curve: _verticalExitTracking ? Curves.easeOut : Curves.easeIn,
             onEnd: () {
@@ -1684,7 +1684,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
               constraints: const BoxConstraints(minWidth: 210),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xE6373F4C),
+                  color: const Color(0xE62B313B),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(
