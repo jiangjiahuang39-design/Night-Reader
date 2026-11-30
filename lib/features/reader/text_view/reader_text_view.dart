@@ -1652,7 +1652,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
         ? 1.0
         : (_verticalExitTracking ? progress : 0.0);
     final topInset = MediaQuery.paddingOf(context).top;
-    final topOffset = topInset + 47.0;
+    final topOffset = topInset + 49.0;
     final ready = _verticalExitReady;
 
     return Positioned(
