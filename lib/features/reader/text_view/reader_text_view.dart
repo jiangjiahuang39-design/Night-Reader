@@ -1652,7 +1652,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
         ? 1.0
         : (_verticalExitTracking ? progress : 0.0);
     final topInset = MediaQuery.paddingOf(context).top;
-    final topOffset = topInset + 50.0;
+    final topOffset = topInset + 51.0;
     final ready = _verticalExitReady;
 
     return Positioned(
@@ -1666,7 +1666,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
             duration: Duration(
               milliseconds: _verticalExitArrowReturning
                   ? 0
-                  : (_verticalExitTracking ? 60 : 520),
+                  : (_verticalExitTracking ? 60 : 280),
             ),
             curve: _verticalExitTracking ? Curves.easeOut : Curves.easeIn,
             onEnd: () {
@@ -1684,7 +1684,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
               constraints: const BoxConstraints(minWidth: 210),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xE62B313B),
+                  color: const Color(0xE6373F4C),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(
