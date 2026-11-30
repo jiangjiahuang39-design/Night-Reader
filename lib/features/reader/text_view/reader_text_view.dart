@@ -1606,7 +1606,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
       }
       _verticalExitReady = ready;
       if (ready) {
-        unawaited(HapticFeedback.lightImpact());
+        unawaited(HapticFeedback.mediumImpact());
       }
     }
     setState(() {});
@@ -1666,7 +1666,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
             duration: Duration(
               milliseconds: _verticalExitArrowReturning
                   ? 0
-                  : (_verticalExitTracking ? 60 : 450),
+                  : (_verticalExitTracking ? 60 : 280),
             ),
             curve: _verticalExitTracking ? Curves.easeOut : Curves.easeIn,
             onEnd: () {
@@ -1684,7 +1684,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
               constraints: const BoxConstraints(minWidth: 210),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xE62B313B),
+                  color: const Color(0xE6373F4C),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(
@@ -2160,11 +2160,13 @@ class _ReaderTextViewState extends State<ReaderTextView>
             clipBehavior: widget.horizontalPageTurn ? Clip.hardEdge : Clip.none,
           ),
         );
+        double topMaskHeight = 0.0;
         double bottomMaskHeight = 0.0;
         if (widget.horizontalPageTurn &&
             controller.hasClients &&
             _viewportSize.height > 0) {
           final currentTop = controller.position.pixels;
+          topMaskHeight = _pipeline.geometry.snapClippedTopHeight(currentTop);
           final snappedBottom = _pipeline.geometry.snapPageBottom(
             currentTop,
             _viewportSize.height,
@@ -2200,6 +2202,14 @@ class _ReaderTextViewState extends State<ReaderTextView>
                   ttsHighlight: widget.ttsHighlight,
                 ),
               ),
+              if (topMaskHeight > 0.5)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: topMaskHeight,
+                  child: ColoredBox(color: widget.backgroundColor),
+                ),
               if (bottomMaskHeight > 0.5)
                 Positioned(
                   left: 0,
