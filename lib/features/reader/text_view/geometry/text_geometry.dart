@@ -608,7 +608,7 @@ final class TextGeometry {
               final nextTop =
                   blockTop - entry.localTop + (next.baseline - next.ascent);
               if (nextTop > top + 1.0) {
-                return math.min(lineBottom, nextTop);
+                return math.max(lineBottom, nextTop);
               }
             }
           }
@@ -651,6 +651,49 @@ final class TextGeometry {
       }
     }
     return targetTop;
+  }
+
+  /// 橫向翻頁時，若 [top] 落在某一行中間（上一頁最後一行的字腳或從進度恢復），
+  /// 回傳需要用背景色遮住的頂部高度，避免半行字露在畫面上緣。
+  double snapClippedTopHeight(double top) {
+    final keys = _documentIndex
+        .keysInRange(math.max(0.0, top - 160.0), top + 4.0)
+        .toList(growable: false);
+    for (final key in keys) {
+      final blockTop = _documentIndex.topOf(key);
+      if (blockTop == null) continue;
+      final blocks = _blocksOf(key.chapterIndex);
+      if (blocks != null && key.blockIndex < blocks.blocks.length) {
+        if (blocks.blocks[key.blockIndex].isIllustration) {
+          continue;
+        }
+      }
+      final entry = _paragraphCache.acquireEntry(key, _epoch);
+      if (entry == null) continue;
+      final paragraph = entry.paragraph;
+      for (var ln = 0; ln < paragraph.numberOfLines; ln++) {
+        final line = paragraph.getLineMetricsAt(ln);
+        if (line == null) continue;
+        final lineTop =
+            blockTop - entry.localTop + (line.baseline - line.ascent);
+        final lineBottom = lineTop + line.height;
+        if (lineTop < top - 1.0 && lineBottom > top + 0.5) {
+          var mask = lineBottom - top + 1.0;
+          if (ln + 1 < paragraph.numberOfLines) {
+            final next = paragraph.getLineMetricsAt(ln + 1);
+            if (next != null) {
+              final nextTop =
+                  blockTop - entry.localTop + (next.baseline - next.ascent);
+              if (nextTop > top + 0.5) {
+                mask = math.min(mask, nextTop - top);
+              }
+            }
+          }
+          return mask.clamp(0.0, 120.0).toDouble();
+        }
+      }
+    }
+    return 0.0;
   }
 
   static ({double top, double bottom})? _lineAt(
