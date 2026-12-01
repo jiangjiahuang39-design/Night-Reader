@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:night_reader/features/reader/screen/reader_page_shell.dart';
@@ -1666,7 +1667,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
             duration: Duration(
               milliseconds: _verticalExitArrowReturning
                   ? 0
-                  : (_verticalExitTracking ? 60 : 280),
+                  : (_verticalExitTracking ? 60 : 450),
             ),
             curve: _verticalExitTracking ? Curves.easeOut : Curves.easeIn,
             onEnd: () {
@@ -1684,7 +1685,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
               constraints: const BoxConstraints(minWidth: 210),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xE6373F4C),
+                  color: const Color(0xE62B313B),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(
@@ -1836,55 +1837,10 @@ class _ReaderTextViewState extends State<ReaderTextView>
 
   /// 蓋上紙，中間先空著（頁首頁尾照樣畫成骨架），等第一頁排好才照它淡入
   /// 骨架（ADR 0016）。畫著的骨架照原樣淡掉。開書照紀錄畫時不走這裡。
-  PageLines? _placeholderVeilPage() {
-    final w = _viewportSize.width;
-    final h = _viewportSize.height;
-    if (w <= 0 || h <= 0) return null;
-    final spec = _pipeline.layoutSpec;
-    final style = spec.style;
-    final left = spec.textPaddingLeft;
-    final contentWidth = math.max(40.0, w - left - spec.textPaddingRight);
-    final lines = <Rect>[];
-    final titleLines = <int>{};
-    var y = style.paddingTop;
-    final bottomLimit = h - style.paddingBottom;
-
-    // 標題骨架
-    final titleHeight = style.titleFontSize;
-    if (y + titleHeight <= bottomLimit) {
-      titleLines.add(lines.length);
-      lines.add(Rect.fromLTWH(left, y, contentWidth * 0.56, titleHeight));
-      y += titleHeight * style.lineHeight + style.paragraphSpacing + 8.0;
-    }
-
-    // 段落骨架（交錯行寬，貼近真實排版）
-    final lineH = style.fontSize;
-    final step = style.fontSize * style.lineHeight;
-    const widths = <double>[1.0, 1.0, 0.72, 1.0, 1.0, 1.0, 0.58];
-    var idx = 0;
-    while (y + lineH <= bottomLimit) {
-      final ratio = widths[idx % widths.length];
-      lines.add(Rect.fromLTWH(left, y, contentWidth * ratio, lineH));
-      y += step;
-      if (ratio < 0.99) {
-        y += style.paragraphSpacing;
-      }
-      idx++;
-    }
-    if (lines.isEmpty) return null;
-    return (
-      lines: lines,
-      titleLines: titleLines,
-      blockLines: const <int>{},
-      spec: spec,
-    );
-  }
-
   void _coverUntilFirstPage() {
     _cancelPendingReveal();
     _openingPage = null;
-    _veilPage ??= _placeholderVeilPage();
-    _veil.cover(skeleton: _veilPage != null);
+    _veil.cover(skeleton: false);
   }
 
   /// 跳章、改排版、重載內容開始時蓋紙：舊正文還在畫面上時紙以
@@ -1901,8 +1857,7 @@ class _ReaderTextViewState extends State<ReaderTextView>
     }
     final wasHolding = _veilHoldsText;
     _openingPage = null;
-    _veilPage ??= _placeholderVeilPage();
-    _veil.cover(skeleton: _veilPage != null, fade: true);
+    _veil.cover(skeleton: false, fade: true);
     if (!wasHolding) {
       // 紙從這一幀開始畫在正文上、攔下觸控。
       _touch.clear();
@@ -2274,6 +2229,14 @@ class _ReaderTextViewState extends State<ReaderTextView>
                     child: _buildVeil(state),
                   ),
                 ),
+              if (_veilHoldsText)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _ReaderDelayedLoadingIndicator(
+                      color: widget.textColor.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ),
             ],
               ),
             ),
@@ -2445,4 +2408,46 @@ enum _FingerScroll {
 
   /// 沒有還原在進行時，排版每幀的預算（ADR 0018）。
   final PumpState pump;
+}
+
+class _ReaderDelayedLoadingIndicator extends StatefulWidget {
+  const _ReaderDelayedLoadingIndicator({required this.color});
+
+  final Color color;
+
+  @override
+  State<_ReaderDelayedLoadingIndicator> createState() =>
+      _ReaderDelayedLoadingIndicatorState();
+}
+
+class _ReaderDelayedLoadingIndicatorState
+    extends State<_ReaderDelayedLoadingIndicator> {
+  Timer? _timer;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: _visible ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      child: Center(
+        child: CupertinoActivityIndicator(color: widget.color),
+      ),
+    );
+  }
 }
